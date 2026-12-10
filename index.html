@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="古物台帳">
+  <title>スマート古物管理台帳 - スマホ同期版</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./app.css">
+  <script src="./config.js"></script>
+  <script src="./icons.js"></script>
+  <script src="./sync_engine.js"></script>
+  <script src="./gdrive_sync.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col pb-20 md:pb-0">
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 pointer-events-none no-print"></div>
+
+  <!-- ==================== ログイン＆パスワード変更オーバーレイ ==================== -->
+  <div id="auth-overlay" class="fixed inset-0 bg-slate-900 z-40 overflow-y-auto p-4 no-print">
+    <div class="fixed inset-0 overflow-hidden pointer-events-none opacity-20">
+      <div class="absolute -top-24 -left-24 w-96 h-96 bg-amber-500 rounded-full blur-3xl"></div>
+      <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-blue-600 rounded-full blur-3xl"></div>
+    </div>
+
+    <div class="min-h-full flex flex-col items-center justify-center py-6">
+      <div class="relative w-full max-w-md my-auto">
+        <div class="text-center mb-5">
+          <div class="inline-flex items-center justify-center bg-amber-500 text-slate-950 p-3 rounded-2xl shadow-lg mb-2.5">
+            <i data-lucide="book-check" class="w-7 h-7"></i>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">スマート古物管理台帳</h1>
+          <p class="text-xs text-slate-400 mt-1">スマホ版（Android / iPhone）・オフライン完結・PC同期対応</p>
+        </div>
+
+        <!-- 1. ログインカード -->
+        <div id="login-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-50 px-5 sm:px-6 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+              <i data-lucide="lock" class="w-4 h-4 text-amber-600"></i> システムログイン
+            </h2>
+            <span class="text-[11px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-medium whitespace-nowrap">認証が必要</span>
+          </div>
+
+          <form onsubmit="handleLogin(event)" class="p-5 sm:p-6 space-y-4">
+            <div id="login-error-box" class="hidden bg-red-50 border border-red-200 text-red-600 text-xs font-bold p-3 rounded-lg flex items-center gap-2">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+              <span id="login-error-msg">ログインIDまたはパスワードが正しくありません</span>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">ログインID</label>
+              <div class="relative">
+                <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="login-id-input" required placeholder="IDを入力 (初期設定: Admin)" autocomplete="username"
+                  class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none transition">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">パスワード</label>
+              <div class="relative">
+                <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="password" id="login-pw-input" required placeholder="パスワードを入力 (初期設定: admin)" autocomplete="current-password"
+                  class="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none transition">
+                <button type="button" onclick="togglePasswordVisibility('login-pw-input')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2 mt-2">
+              <i data-lucide="log-in" class="w-4 h-4"></i> ログインして台帳を開く
+            </button>
+
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="text-slate-400">初期値: ID <code class="text-slate-600 font-mono">Admin</code> / PW <code class="text-slate-600 font-mono">admin</code></span>
+              <button type="button" onclick="switchAuthView('change-pw')" class="text-blue-600 hover:text-blue-800 font-bold hover:underline flex items-center gap-1">
+                <i data-lucide="key" class="w-3.5 h-3.5"></i> パスワード変更はこちら
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 2. パスワード変更ページ -->
+        <div id="change-pw-card" class="hidden bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-800 text-white px-5 py-3.5 flex items-center justify-between">
+            <h2 class="font-bold text-sm sm:text-base flex items-center gap-2">
+              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400 shrink-0"></i> ログインID・パスワードの変更
+            </h2>
+            <button type="button" onclick="cancelChangePassword()" class="text-slate-300 hover:text-white text-xs flex items-center gap-1 shrink-0 bg-slate-700/60 px-2.5 py-1 rounded-lg">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> 戻る
+            </button>
+          </div>
+
+          <form onsubmit="handleChangePassword(event)" class="p-4 sm:p-6 space-y-3.5">
+            <p class="text-xs text-slate-600 leading-relaxed">
+              現在のログインIDとパスワードを入力した上で、新しいパスワードを設定してください。
+            </p>
+            <div id="pw-change-error-box" class="hidden bg-red-50 border border-red-200 text-red-600 text-xs font-bold p-3 rounded-lg flex items-center gap-2">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+              <span id="pw-change-error-msg">エラーメッセージ</span>
+            </div>
+
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
+              <div class="text-xs font-bold text-slate-500">現在の認証情報</div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">現在のログインID <span class="text-red-500">*</span></label>
+                <input type="text" id="cp-current-id" required class="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">現在のパスワード <span class="text-red-500">*</span></label>
+                <input type="password" id="cp-current-pw" required class="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm">
+              </div>
+            </div>
+
+            <div class="p-3 bg-amber-50/50 rounded-xl border border-amber-200 space-y-2.5">
+              <div class="text-xs font-bold text-amber-800">新しい認証情報</div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">新しいログインID <span class="text-red-500">*</span></label>
+                <input type="text" id="cp-new-id" required class="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">新しいパスワード <span class="text-red-500">*</span></label>
+                <input type="password" id="cp-new-pw" required minlength="4" placeholder="4文字以上" class="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">新しいパスワード（確認用） <span class="text-red-500">*</span></label>
+                <input type="password" id="cp-new-pw-confirm" required minlength="4" class="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm">
+              </div>
+            </div>
+
+            <div class="flex gap-2 pt-2">
+              <button type="button" onclick="cancelChangePassword()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition">キャンセル</button>
+              <button type="submit" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-1.5">
+                <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i> 変更を保存する
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ヘッダー -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="bg-amber-500 text-slate-950 p-1.5 sm:p-2 rounded-lg font-bold flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="book-check" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="font-bold text-sm sm:text-lg leading-tight tracking-tight whitespace-nowrap">スマート古物管理台帳</h1>
+            <span class="text-[10px] bg-slate-700 text-amber-400 px-2 py-0.5 rounded-full font-normal border border-slate-600 whitespace-nowrap shrink-0">スマホ同期版</span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block truncate">オフライン完結・Googleドライブ専用領域でPC自動同期</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 ml-auto">
+        <button onclick="handleHeaderSyncClick()" id="header-sync-btn" title="Googleドライブと同期"
+          class="bg-slate-800 hover:bg-slate-700/40 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 whitespace-nowrap shrink-0">
+          <i data-lucide="cloud" class="w-3.5 h-3.5 shrink-0"></i>
+          <span id="header-sync-label">PC同期設定</span>
+        </button>
+
+        <div class="flex items-center bg-slate-800 rounded-lg px-2 py-1.5 border border-slate-700 shrink-0">
+          <i data-lucide="user-check" class="w-3.5 h-3.5 text-amber-400 mr-1 shrink-0"></i>
+          <select id="current-staff-select" class="bg-transparent text-xs font-medium text-white focus:outline-none cursor-pointer max-w-[90px] sm:max-w-[140px] truncate"></select>
+        </div>
+
+        <button onclick="logoutApp()" title="画面をロック"
+          class="bg-slate-800 hover:bg-red-950/80 text-slate-300 hover:text-red-300 border border-slate-700 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg transition flex items-center gap-1 text-xs shrink-0">
+          <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">ロック</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- PC・タブレット用ナビゲーションタブ -->
+    <div class="bg-slate-800 border-t border-slate-700 hidden md:block">
+      <div class="max-w-7xl mx-auto px-4 flex space-x-1">
+        <button onclick="switchTab('list')" id="nav-pc-list" class="nav-btn-pc flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 border-amber-500 text-amber-400 bg-slate-900/40">
+          <i data-lucide="list-filter" class="w-4 h-4"></i> 台帳一覧・検索
+        </button>
+        <button onclick="openNewForm()" id="nav-pc-form" class="nav-btn-pc flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white hover:bg-slate-700/40">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i> 新規受入れ登録
+        </button>
+        <button onclick="switchTab('audit')" id="nav-pc-audit" class="nav-btn-pc flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white hover:bg-slate-700/40">
+          <i data-lucide="shield-alert" class="w-4 h-4"></i> 履歴・持ち出し管理
+        </button>
+        <button onclick="switchTab('settings')" id="nav-pc-settings" class="nav-btn-pc flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white hover:bg-slate-700/40">
+          <i data-lucide="settings" class="w-4 h-4"></i> 同期・設定
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6 no-print">
+
+    <!-- 1. 台帳一覧・検索ビュー -->
+    <section id="view-list" class="space-y-4">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-500 font-medium">有効な記録総数</p>
+            <p id="stat-total" class="text-xl sm:text-2xl font-bold text-slate-800 mt-0.5">0<span class="text-xs font-normal text-slate-500 ml-1">件</span></p>
+          </div>
+          <div class="bg-blue-50 text-blue-600 p-2.5 rounded-lg"><i data-lucide="database" class="w-5 h-5"></i></div>
+        </div>
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-500 font-medium">現在の在庫数</p>
+            <p id="stat-stock" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5">0<span class="text-xs font-normal text-slate-500 ml-1">点</span></p>
+          </div>
+          <div class="bg-emerald-50 text-emerald-600 p-2.5 rounded-lg"><i data-lucide="package-check" class="w-5 h-5"></i></div>
+        </div>
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-500 font-medium">払出し済（売却等）</p>
+            <p id="stat-out" class="text-xl sm:text-2xl font-bold text-amber-600 mt-0.5">0<span class="text-xs font-normal text-slate-500 ml-1">点</span></p>
+          </div>
+          <div class="bg-amber-50 text-amber-600 p-2.5 rounded-lg"><i data-lucide="truck" class="w-5 h-5"></i></div>
+        </div>
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-500 font-medium">今月の受入れ額</p>
+            <p id="stat-month-in" class="text-lg sm:text-xl font-bold text-slate-800 mt-0.5">¥0</p>
+          </div>
+          <div class="bg-purple-50 text-purple-600 p-2.5 rounded-lg"><i data-lucide="japanese-yen" class="w-5 h-5"></i></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 sm:p-5">
+        <div class="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="filter-keyword" oninput="renderRecords()" placeholder="管理番号・品名・特徴・相手方氏名や住所で検索..."
+              class="w-full pl-10 pr-8 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none transition">
+            <button onclick="clearSearch()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            <button onclick="toggleDetailFilter()" class="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition whitespace-nowrap">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4"></i> 絞り込み
+            </button>
+            <button onclick="exportCSV()" class="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs sm:text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition whitespace-nowrap">
+              <i data-lucide="download" class="w-4 h-4"></i> CSV出力
+            </button>
+            <button onclick="printTableList()" class="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-900 text-white rounded-lg shadow-sm transition whitespace-nowrap">
+              <i data-lucide="printer" class="w-4 h-4"></i> 一覧印刷
+            </button>
+          </div>
+        </div>
+
+        <div id="detail-filter-box" class="hidden mt-3 pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">在庫ステータス</label>
+            <select id="filter-status" onchange="renderRecords()" class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              <option value="ALL">すべて表示（削除除く）</option>
+              <option value="IN_STOCK">在庫あり（未払出し）のみ</option>
+              <option value="OUT_OF_STOCK">払出し済（売却・返還済）のみ</option>
+              <option value="DELETED">削除済みの記録を表示</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">古物13品目区分</label>
+            <select id="filter-category" onchange="renderRecords()" class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              <option value="ALL">すべての品目</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">受入れ日（開始）</label>
+            <input type="date" id="filter-date-from" onchange="renderRecords()" class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">受入れ日（終了）</label>
+            <input type="date" id="filter-date-to" onchange="renderRecords()" class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p class="text-xs sm:text-sm text-slate-600">表示中: <span id="showing-count" class="font-bold text-slate-900">0</span> 件</p>
+        <div class="flex items-center gap-2">
+          <div class="inline-flex bg-slate-200/80 p-1 rounded-lg border border-slate-300/80">
+            <button type="button" id="btn-view-card" onclick="setListDisplayMode('card')" class="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition">
+              <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> カード
+            </button>
+            <button type="button" id="btn-view-table" onclick="setListDisplayMode('table')" class="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition">
+              <i data-lucide="table" class="w-3.5 h-3.5"></i> 表
+            </button>
+          </div>
+          <button onclick="openNewForm()" class="md:hidden flex items-center gap-1 text-xs font-bold bg-amber-500 text-slate-950 px-3 py-1.5 rounded-lg shadow-sm whitespace-nowrap">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> 新規追加
+          </button>
+        </div>
+      </div>
+
+      <div id="records-card-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      <div id="records-table-container" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-slate-600 text-xs font-bold uppercase whitespace-nowrap">
+                <th class="py-3 px-4">管理番号</th>
+                <th class="py-3 px-3">状態</th>
+                <th class="py-3 px-3">受入日 / 区分</th>
+                <th class="py-3 px-4">品目 / 品名・特徴</th>
+                <th class="py-3 px-3 text-right">数量 / 受入額</th>
+                <th class="py-3 px-4">相手方</th>
+                <th class="py-3 px-3">払出日 / 区分</th>
+                <th class="py-3 px-3 text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="records-pc-tbody" class="divide-y divide-slate-200 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 新規登録・編集フォームビュー -->
+    <section id="view-form" class="hidden max-w-4xl mx-auto">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="bg-slate-900 text-white px-4 sm:px-6 py-4 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="file-spreadsheet" class="w-5 h-5 text-amber-400 shrink-0"></i>
+            <h2 id="form-title" class="font-bold text-sm sm:text-lg truncate">新規受入れ・払出しの記録</h2>
+          </div>
+          <span id="form-mgmt-badge" class="text-xs bg-amber-500/20 text-amber-300 border border-amber-400/30 px-2.5 py-1 rounded font-mono whitespace-nowrap shrink-0">自動採番</span>
+        </div>
+
+        <form id="kobutsu-form" onsubmit="saveRecord(event)" class="p-4 sm:p-6 space-y-6">
+          <input type="hidden" id="edit-record-id" value="">
+
+          <div id="edit-reason-box" class="hidden bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-lg">
+            <div class="flex items-start gap-2.5">
+              <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+              <div class="w-full">
+                <label class="block text-sm font-bold text-amber-900 mb-1">
+                  記録の修正理由・払出し追記理由 <span class="text-red-600 text-xs">*必須（変更履歴に永久保存）</span>
+                </label>
+                <input type="text" id="input-edit-reason" placeholder="例：売却に伴う払出し追記、金額の訂正など"
+                  class="w-full p-2.5 bg-white border border-amber-400 rounded-lg text-sm focus:ring-2 focus:ring-amber-500 outline-none">
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-sm font-bold text-slate-800 border-b border-slate-200 pb-2 mb-4 flex items-center gap-2">
+              <span class="bg-blue-600 text-white w-5 h-5 rounded-full inline-flex items-center justify-center text-xs shrink-0">1</span>
+              受入れ（買受け・委託）および古物の特徴
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">受入れ年月日 <span class="text-red-500">*</span></label>
+                <input type="date" id="f-in-date" required class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">受入れ区分 <span class="text-red-500">*</span></label>
+                <select id="f-in-type" required class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+                  <option value="買受け">買受け（買取）</option>
+                  <option value="委託">委託（販売委託受入）</option>
+                  <option value="交換">交換</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">品目（古物13品目） <span class="text-red-500">*</span></label>
+                <select id="f-category" required class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">品名 <span class="text-red-500">*</span></label>
+                <input type="text" id="f-item-name" required placeholder="例：ロレックス サブマリーナー" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">特徴（型番・製造番号・傷など） <span class="text-red-500">*</span></label>
+                <input type="text" id="f-features" required placeholder="例：黒文字盤 S/N:8493XXXX" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">数量 <span class="text-red-500">*</span></label>
+                <input type="number" id="f-qty" required min="1" value="1" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div class="col-span-1 sm:col-span-2">
+                <label class="block text-xs font-bold text-slate-700 mb-1">受入れ金額（円） <span class="text-red-500">*</span></label>
+                <input type="number" id="f-in-price" required min="0" placeholder="例：15000" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-sm font-bold text-slate-800 border-b border-slate-200 pb-2 mb-4 flex items-center gap-2">
+              <span class="bg-blue-600 text-white w-5 h-5 rounded-full inline-flex items-center justify-center text-xs shrink-0">2</span>
+              相手方の真偽確認（本人確認情報）
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">相手方の氏名 <span class="text-red-500">*</span></label>
+                <input type="text" id="f-cp-name" required placeholder="例：埼玉 太郎" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">年齢 <span class="text-red-500">*</span></label>
+                <input type="number" id="f-cp-age" required min="0" max="130" placeholder="例：38" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">職業 <span class="text-red-500">*</span></label>
+                <input type="text" id="f-cp-job" required placeholder="例：会社員" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-bold text-slate-700 mb-1">相手方の住所 <span class="text-red-500">*</span></label>
+                <input type="text" id="f-cp-address" required placeholder="例：兵庫県神戸市中央区..." class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">電話番号（任意）</label>
+                <input type="tel" id="f-cp-tel" placeholder="例：090-XXXX-XXXX" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">本人確認の方法 <span class="text-red-500">*</span></label>
+                <select id="f-id-method" required class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+                  <option value="運転免許証">運転免許証</option>
+                  <option value="マイナンバーカード">マイナンバーカード（個人番号カード）</option>
+                  <option value="健康保険資格確認書">健康保険等の資格確認書</option>
+                  <option value="パスポート">パスポート（旅券）</option>
+                  <option value="在留カード">在留カード・特別永住者証明書</option>
+                  <option value="住民票の写し等（非対面）">住民票の写し＋本人限定受取郵便等（非対面）</option>
+                  <option value="電子署名・eKYC（非対面）">電子署名・オンライン本人確認（eKYC）</option>
+                  <option value="1万円未満免除（対象品目外）">確認免除（1万円未満・義務品目以外）</option>
+                  <option value="古物市場・同業者間取引">古物市場・許可証提示による同業者取引</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">証明書番号・発行元メモ（任意）</label>
+                <input type="text" id="f-id-note" placeholder="例：兵庫県公安委員会 第123456789000号" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <h3 class="text-sm font-bold text-slate-800 border-b border-slate-200 pb-2 mb-4 flex flex-wrap items-center justify-between gap-1">
+              <span class="flex items-center gap-2">
+                <span class="bg-amber-600 text-white w-5 h-5 rounded-full inline-flex items-center justify-center text-xs shrink-0">3</span>
+                払出し（売却・引渡し・返還・廃棄）の記録
+              </span>
+              <span class="text-xs font-normal text-slate-500">※在庫中は「未払出し」のままでOK</span>
+            </h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">払出し区分</label>
+                <select id="f-out-type" onchange="toggleOutFields()" class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-sm">
+                  <option value="">未払出し（在庫あり）</option>
+                  <option value="売却">売却（店舗・EC販売）</option>
+                  <option value="古物市場売却">売却（古物市場・オークション）</option>
+                  <option value="委託引渡し">委託に基づく引渡し</option>
+                  <option value="委託返還">委託品の返還</option>
+                  <option value="自家使用・廃棄">自家使用・廃棄処分</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">払出し年月日</label>
+                <input type="date" id="f-out-date" disabled class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-sm disabled:bg-slate-100 disabled:text-slate-400">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">払出し金額（円）</label>
+                <input type="number" id="f-out-price" disabled min="0" placeholder="例：28000" class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-sm disabled:bg-slate-100 disabled:text-slate-400">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">払出し相手方の氏名・販売先</label>
+                <input type="text" id="f-out-cp-name" disabled placeholder="例：東京 次郎 / メルカリ販売" class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-sm disabled:bg-slate-100 disabled:text-slate-400">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">払出し相手方の住所・備考</label>
+                <input type="text" id="f-out-cp-address" disabled placeholder="例：東京都新宿区..." class="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-sm disabled:bg-slate-100 disabled:text-slate-400">
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">社内メモ・備考</label>
+            <textarea id="f-remarks" rows="2" placeholder="付属品の有無、保管場所など" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm"></textarea>
+          </div>
+
+          <div class="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-4 border-t border-slate-200">
+            <button type="button" onclick="switchTab('list')" class="w-full sm:w-auto px-6 py-3 rounded-lg border border-slate-300 text-slate-700 font-medium text-sm hover:bg-slate-100 transition">キャンセル</button>
+            <button type="submit" class="w-full sm:w-auto px-8 py-3 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i> 台帳に記録を保存する
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3. 履歴・持ち出し管理ビュー -->
+    <section id="view-audit" class="hidden space-y-6">
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+        <i data-lucide="shield-check" class="w-6 h-6 text-amber-600 shrink-0 mt-0.5"></i>
+        <div class="text-xs sm:text-sm text-amber-900 space-y-1">
+          <p class="font-bold">改ざん防止・監査ログ機能（消去不可・PC/スマホ統合）</p>
+          <p>PCとスマホのどちらで操作した登録・修正・削除・持ち出し履歴もすべて時系列で統合記録されます。</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between">
+            <h3 class="font-bold text-sm flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-amber-400"></i> 台帳の操作・修正履歴</h3>
+            <span id="audit-mod-count" class="text-xs bg-slate-700 px-2 py-0.5 rounded">0件</span>
+          </div>
+          <div id="audit-mod-list" class="divide-y divide-slate-200 max-h-[500px] overflow-y-auto p-4 space-y-3"></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between">
+            <h3 class="font-bold text-sm flex items-center gap-2"><i data-lucide="file-output" class="w-4 h-4 text-emerald-400"></i> 情報持ち出し履歴</h3>
+            <span id="audit-export-count" class="text-xs bg-slate-700 px-2 py-0.5 rounded">0件</span>
+          </div>
+          <div id="audit-export-list" class="divide-y divide-slate-200 max-h-[500px] overflow-y-auto p-4 space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 同期・バックアップ・設定ビュー -->
+    <section id="view-settings" class="hidden max-w-4xl mx-auto space-y-6">
+      <!-- PC・スマホ かんたんクラウド同期 -->
+      <div class="bg-blue-50 rounded-xl border border-blue-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="font-bold text-base text-blue-900 flex items-center gap-2">
+                <i data-lucide="cloud" class="w-5 h-5 text-blue-600 shrink-0"></i> PC・スマホ かんたんクラウド同期
+              </h3>
+              <span id="sync-badge-pill" class="text-[11px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-bold">未連携</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              PC版と同じGoogleアカウントでログインするだけで、ご自身の <strong>Googleドライブ専用隠し領域（appDataFolder）</strong> を通じて自動同期します。電波の無い現場でもオフラインで入力でき、ネット復帰後に同期できます。
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2 shrink-0" id="sync-actions-disconnected">
+            <button type="button" onclick="connectGoogleSync()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition whitespace-nowrap">
+              <i data-lucide="smartphone" class="w-4 h-4"></i> Googleアカウントで同期をONにする
+            </button>
+          </div>
+
+          <div class="hidden flex flex-col gap-2 shrink-0" id="sync-actions-connected">
+            <button type="button" onclick="syncGoogleNow(false)" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition whitespace-nowrap">
+              <i data-lucide="refresh-cw" class="w-4 h-4"></i> 今すぐ同期する
+            </button>
+            <button type="button" onclick="disconnectGoogleSync()" class="px-4 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap">
+              <i data-lucide="unlink" class="w-3.5 h-3.5"></i> 同期を解除
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white border border-blue-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <div>
+            <span class="text-slate-400 block text-[10px]">連携アカウント</span>
+            <strong id="sync-account-email" class="text-slate-800 truncate block">未連携</strong>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px]">最終同期 / 同期端末数</span>
+            <strong id="sync-last-time" class="text-slate-800 block">―</strong>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px]">このスマホの端末ID</span>
+            <code id="sync-device-id" class="text-slate-700 font-mono block">読み込み中...</code>
+          </div>
+        </div>
+
+        <!-- 販売者・テスト用設定（config.js記入済みなら自動非表示） -->
+        <div id="sync-dev-config-wrapper" class="hidden border-t border-blue-200 pt-3">
+          <button type="button" onclick="toggleDevSyncConfig()" class="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1">
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i> 販売者・テスト用：Google OAuth WebクライアントID設定（配布版では不要）
+          </button>
+          <div id="sync-dev-config-box" class="hidden mt-3 bg-white border border-blue-200 rounded-lg p-3 space-y-2.5">
+            <p class="text-[11px] text-slate-600">
+              公開前に <code class="font-mono">config.js</code> へウェブ用クライアントIDを記入しておくと、購入者にはこの欄は表示されません。
+            </p>
+            <input type="text" id="input-google-client-id" placeholder="xxxxxxxxxxxx.apps.googleusercontent.com"
+              class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono">
+            <div class="flex justify-end">
+              <button type="button" onclick="saveGoogleSyncConfig()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold">設定を保存</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- セキュリティ・パスワード変更 -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 class="font-bold text-base text-slate-800 flex items-center gap-2 mb-1">
+            <i data-lucide="key-round" class="w-5 h-5 text-amber-600"></i> ログイン認証・パスワード設定
+          </h3>
+          <p class="text-xs text-slate-500">現在のログインID: <strong id="settings-current-login-id" class="text-slate-800 font-mono">Admin</strong></p>
+        </div>
+        <button onclick="openChangePasswordFromSettings()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="key" class="w-4 h-4"></i> パスワード変更ページを開く
+        </button>
+      </div>
+
+      <!-- 担当者管理 -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <h3 class="font-bold text-base text-slate-800 flex items-center gap-2 mb-3">
+          <i data-lucide="users" class="w-5 h-5 text-blue-600"></i> 担当者（従業員）の登録・管理
+        </h3>
+        <div class="flex flex-col sm:flex-row gap-2 mb-4">
+          <input type="text" id="new-staff-name" placeholder="新しい担当者名" class="flex-1 p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+          <div class="flex gap-2">
+            <select id="new-staff-role" class="flex-1 sm:flex-none p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm">
+              <option value="管理者">管理者</option>
+              <option value="担当者">一般担当者</option>
+            </select>
+            <button onclick="addStaff()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold shrink-0">追加</button>
+          </div>
+        </div>
+        <div id="staff-list-container" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- JSON書き出し・復元 -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <h3 class="font-bold text-base text-slate-800 flex items-center gap-2 mb-3">
+          <i data-lucide="hard-drive-download" class="w-5 h-5 text-emerald-600"></i> JSONバックアップ書き出し・復元
+        </h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button onclick="downloadBackup()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-sm flex items-center justify-center gap-2 shadow-sm">
+            <i data-lucide="download" class="w-4 h-4"></i> JSONバックアップを保存
+          </button>
+          <label class="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i> JSONファイルから復元
+            <input type="file" accept=".json" onchange="restoreBackup(event)" class="hidden">
+          </label>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- スマホ用ボトムナビゲーション -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 shadow-lg z-30 no-print">
+    <div class="grid grid-cols-4 h-16">
+      <button onclick="switchTab('list')" id="nav-mb-list" class="flex flex-col items-center justify-center gap-1 text-amber-600 font-bold">
+        <i data-lucide="list-filter" class="w-5 h-5"></i>
+        <span class="text-[10px]">台帳一覧</span>
+      </button>
+      <button onclick="openNewForm()" id="nav-mb-form" class="flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="plus-circle" class="w-5 h-5"></i>
+        <span class="text-[10px]">新規登録</span>
+      </button>
+      <button onclick="switchTab('audit')" id="nav-mb-audit" class="flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="shield-alert" class="w-5 h-5"></i>
+        <span class="text-[10px]">履歴・監査</span>
+      </button>
+      <button onclick="switchTab('settings')" id="nav-mb-settings" class="flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="settings" class="w-5 h-5"></i>
+        <span class="text-[10px]">同期・設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 詳細モーダル -->
+  <div id="detail-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-3 sm:p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden modal-animate">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div class="min-w-0 pr-2">
+          <span id="modal-id-badge" class="text-xs font-mono text-amber-400 block"></span>
+          <h3 id="modal-item-title" class="font-bold text-base sm:text-lg truncate"></h3>
+        </div>
+        <button onclick="closeDetailModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg shrink-0">
+          <i data-lucide="x" class="w-6 h-6"></i>
+        </button>
+      </div>
+      <div id="modal-body-content" class="p-4 sm:p-5 overflow-y-auto space-y-5 text-sm flex-1"></div>
+      <div class="bg-slate-100 px-4 sm:px-5 py-3.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-modal-delete" class="px-3 py-2 rounded-lg text-xs font-bold text-red-600 hover:bg-red-50 border border-red-200 flex items-center gap-1">
+          <i data-lucide="trash-2" class="w-4 h-4"></i> 削除
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="btn-modal-print" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-slate-800 text-white hover:bg-slate-900 flex items-center gap-1.5">
+            <i data-lucide="printer" class="w-4 h-4"></i> 単票印刷
+          </button>
+          <button id="btn-modal-edit" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 hover:bg-amber-600 flex items-center gap-1.5">
+            <i data-lucide="edit-3" class="w-4 h-4"></i> 払出し追記・修正
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 削除理由入力モーダル -->
+  <div id="delete-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4 modal-animate">
+      <div class="flex items-center gap-2 text-red-600 font-bold text-base">
+        <i data-lucide="alert-octagon" class="w-6 h-6"></i> 記録の削除（論理削除）
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        削除した記録も「削除済みデータ」として変更履歴に残り続けます。削除する理由を入力してください。
+      </p>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">削除理由 <span class="text-red-500">*必須</span></label>
+        <input type="text" id="delete-reason-input" placeholder="例：二重登録のため、取引キャンセルのため" class="w-full p-2.5 border border-slate-300 rounded-lg text-sm">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeDeleteModal()" class="px-4 py-2 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg">キャンセル</button>
+        <button onclick="confirmDeleteRecord()" class="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg">削除を実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 印刷専用領域 -->
+  <div id="print-area" class="hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
