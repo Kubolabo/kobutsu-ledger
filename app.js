@@ -32,6 +32,150 @@ function esc(val) {
     .replace(/'/g, "&#39;");
 }
 
+// ==================== 体験版・ライセンス（アンロック）管理 ====================
+function getLicenseInfo() {
+  return SE.getLicenseStatus(appData);
+}
+
+function renderLicenseUI() {
+  const info = getLicenseInfo();
+  const banner = document.getElementById("trial-banner");
+  const bannerText = document.getElementById("trial-banner-text");
+  const card = document.getElementById("settings-license-card");
+  const badge = document.getElementById("license-status-badge");
+  const desc = document.getElementById("license-status-desc");
+  const unlockBox = document.getElementById("settings-unlock-box");
+  const unlockedInfo = document.getElementById("license-unlocked-info");
+  const unlockedDetail = document.getElementById("license-unlocked-detail");
+  const unlockedCode = document.getElementById("license-unlocked-code");
+
+  if (banner && bannerText) {
+    if (info.isTrial) {
+      banner.classList.remove("hidden");
+      if (info.remainingCount > 0) {
+        bannerText.textContent = `体験版：あと ${info.remainingCount} 件登録できます（現在 ${info.usedCount}/${info.maxRecords} 件・サンプル含む）`;
+      } else {
+        bannerText.textContent = `体験版：登録上限（${info.maxRecords}件）に達しました。新規登録にはアンロックが必要です`;
+      }
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
+
+  if (card && badge && desc && unlockBox && unlockedInfo) {
+    if (info.unlocked) {
+      card.className = "bg-emerald-50 rounded-xl border border-emerald-200 shadow-sm p-5 space-y-4";
+      badge.textContent = "製品版（アンロック済）";
+      badge.className = "text-[11px] bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-bold";
+      desc.textContent = "製品版としてアンロック済みです。登録件数の制限なくご利用いただけます（クラウド同期で他端末にも自動反映されます）。";
+      unlockBox.classList.add("hidden");
+      unlockedInfo.classList.remove("hidden");
+      if (unlockedDetail) {
+        unlockedDetail.textContent = info.unlockedAt
+          ? `製品版（無制限）有効化済（${info.unlockedAt}）`
+          : "製品版（登録件数無制限）として有効化されています。";
+      }
+      if (unlockedCode && info.unlockedCode) {
+        unlockedCode.textContent = `${info.unlockedCode.slice(0, 8)}-****-****`;
+      }
+    } else if (info.grandfathered) {
+      card.className = "bg-emerald-50 rounded-xl border border-emerald-200 shadow-sm p-5 space-y-4";
+      badge.textContent = "無制限（既存データ利用）";
+      badge.className = "text-[11px] bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-bold";
+      desc.textContent = "すでに10件を超える既存データがあるため、体験版制限の対象外として引き続き無制限でご利用いただけます。";
+      unlockBox.classList.add("hidden");
+      unlockedInfo.classList.remove("hidden");
+      if (unlockedDetail) {
+        unlockedDetail.textContent = "既存ユーザーとして制限対象外（登録件数無制限）になっています。";
+      }
+      if (unlockedCode) unlockedCode.textContent = "";
+    } else {
+      card.className = "bg-amber-50 rounded-xl border border-amber-200 shadow-sm p-5 space-y-4";
+      badge.textContent = info.remainingCount > 0
+        ? `体験版（あと${info.remainingCount}件）`
+        : "体験版（上限到達）";
+      badge.className = "text-[11px] bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full font-bold";
+      desc.textContent = `現在は体験版です（サンプルを含めて合計${info.maxRecords}件まで登録可能・現在 ${info.usedCount}件）。アンロックコードを入力するとサンプルデータのみ自動削除され、ご自身のデータは残したまま無制限になります。`;
+      unlockBox.classList.remove("hidden");
+      unlockedInfo.classList.add("hidden");
+    }
+  }
+}
+
+function openUnlockModal(limitReached) {
+  const modal = document.getElementById("unlock-modal");
+  const title = document.getElementById("unlock-modal-title");
+  const desc = document.getElementById("unlock-modal-desc");
+  const input = document.getElementById("modal-unlock-code");
+  const err = document.getElementById("modal-unlock-error");
+  if (!modal) return;
+
+  const info = getLicenseInfo();
+  if (limitReached) {
+    title.textContent = `体験版の登録上限（${info.maxRecords}件）に達しました`;
+    desc.textContent = `体験版ではサンプルを含めて${info.maxRecords}件まで新規登録できます。既存データの閲覧・編集・払出しは引き続きご利用いただけます。制限を解除するには、以下の販売ページでアンロックコードを取得してご入力ください。`;
+  } else {
+    title.textContent = "製品版へのアンロック（制限解除）";
+    desc.textContent = `現在は体験版（あと ${info.remainingCount} 件登録可能）です。アンロックコードを入力すると、初期サンプルデータのみ自動削除され、ご自身のデータは残ったまま無制限でご利用いただけます。`;
+  }
+
+  if (input) input.value = "";
+  if (err) {
+    err.textContent = "";
+    err.classList.add("hidden");
+  }
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  lucide.createIcons();
+  if (input) input.focus();
+}
+
+function closeUnlockModal() {
+  const modal = document.getElementById("unlock-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+async function submitUnlockCode(source) {
+  const isModal = source === "modal";
+  const input = document.getElementById(isModal ? "modal-unlock-code" : "settings-unlock-code");
+  const errEl = document.getElementById(isModal ? "modal-unlock-error" : "settings-unlock-error");
+  if (!input) return;
+
+  const raw = input.value.trim();
+  const check = SE.verifyUnlockCode(raw);
+  if (!check.valid) {
+    if (errEl) {
+      errEl.textContent = "アンロックコードが正しくありません。ハイフンや文字の入力誤りがないかご確認ください。";
+      errEl.classList.remove("hidden");
+    }
+    showToast("アンロックコードが正しくありません", "error");
+    return;
+  }
+
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+
+  const beforeSamples = getLicenseInfo().sampleCount;
+  await appendAndApplyEvent(
+    "LICENSE_UNLOCK",
+    "SYSTEM-LICENSE",
+    { code: check.normalized, unlockedAt: getNowString(), removeSamples: true },
+    "製品版アンロック"
+  );
+
+  input.value = "";
+  closeUnlockModal();
+  renderLicenseUI();
+  renderRecords();
+  renderAuditLogs();
+  const sampleMsg = beforeSamples > 0 ? `サンプルデータ（${beforeSamples}件）を削除し、` : "";
+  showToast(`製品版にアンロックしました！${sampleMsg}件数制限を解除しました`);
+}
+
 // ==================== IndexedDB ラッパー ====================
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -298,6 +442,7 @@ async function syncGoogleNow(silent) {
     renderStaffSelectors();
     renderRecords();
     renderAuditLogs();
+    renderLicenseUI();
     updateAuthSettingsDisplay();
     if (!silent) {
       showToast(`Googleドライブと同期しました（受信 ${res.pulledFiles}端末分）`);
@@ -518,6 +663,7 @@ window.onload = async function () {
   renderAuditLogs();
   updateAuthSettingsDisplay();
   renderSyncUI();
+  renderLicenseUI();
   document.getElementById("login-id-input").value = appData.auth.loginId;
   lucide.createIcons();
 
@@ -609,7 +755,10 @@ function switchTab(tab) {
 
   if (tab === "list") renderRecords();
   if (tab === "audit") renderAuditLogs();
-  if (tab === "settings") renderSyncUI();
+  if (tab === "settings") {
+    renderSyncUI();
+    renderLicenseUI();
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -659,6 +808,7 @@ function renderRecords() {
   document.getElementById("stat-stock").innerHTML = `${inStockRecords.length}<span class="text-xs font-normal text-slate-500 ml-1">点</span>`;
   document.getElementById("stat-out").innerHTML = `${outStockRecords.length}<span class="text-xs font-normal text-slate-500 ml-1">点</span>`;
   document.getElementById("stat-month-in").textContent = `¥${monthSum.toLocaleString()}`;
+  renderLicenseUI();
 
   const filtered = getFilteredRecords();
   document.getElementById("showing-count").textContent = filtered.length;
@@ -677,6 +827,9 @@ function renderRecords() {
 
   filtered.forEach(r => {
     const isOut = r.outType !== "";
+    const sampleBadge = SE.isSampleRecord(r)
+      ? `<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800 whitespace-nowrap shrink-0">サンプル</span>`
+      : "";
     const statusBadge = r.isDeleted
       ? `<span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-100 text-red-700 whitespace-nowrap">削除済</span>`
       : isOut
@@ -691,6 +844,7 @@ function renderRecords() {
         <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="font-mono text-xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded shrink-0">${esc(r.id)}</span>
+            ${sampleBadge}
             <span class="text-xs text-amber-700 font-semibold truncate">${esc(r.category)}</span>
           </div>
           ${statusBadge}
@@ -715,7 +869,7 @@ function renderRecords() {
     const tr = document.createElement("tr");
     tr.className = `hover:bg-slate-50 transition ${r.isDeleted ? "bg-red-50/30 text-slate-400" : ""}`;
     tr.innerHTML = `
-      <td class="py-3 px-4 font-mono text-xs font-bold text-slate-700 whitespace-nowrap">${esc(r.id)}</td>
+      <td class="py-3 px-4 font-mono text-xs font-bold text-slate-700 whitespace-nowrap">${esc(r.id)} ${sampleBadge}</td>
       <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
       <td class="py-3 px-3 whitespace-nowrap"><div class="font-medium text-slate-800">${esc(r.inDate)}</div><div class="text-xs text-slate-500">${esc(r.inType)}</div></td>
       <td class="py-3 px-4 max-w-xs"><div class="text-[11px] text-amber-700 font-semibold">${esc(r.category)}</div><div class="font-bold text-slate-900 truncate">${esc(r.itemName)}</div><div class="text-xs text-slate-500 truncate">${esc(r.features)}</div></td>
@@ -749,6 +903,10 @@ function toggleOutFields() {
 }
 
 function openNewForm() {
+  if (!getLicenseInfo().canAddNew) {
+    openUnlockModal(true);
+    return;
+  }
   document.getElementById("kobutsu-form").reset();
   document.getElementById("edit-record-id").value = "";
   document.getElementById("form-title").textContent = "新規受入れ（買受け・委託）の記録";
@@ -821,6 +979,10 @@ async function saveRecord(e) {
   };
 
   if (!editId) {
+    if (!getLicenseInfo().canAddNew) {
+      openUnlockModal(true);
+      return;
+    }
     const newId = SE.computeNextRecordId(appData.records, deviceId);
     await appendAndApplyEvent("RECORD_CREATE", newId, Object.assign({ id: newId }, recordData), "初期登録");
     showToast(`管理番号 ${newId} を登録しました`);
@@ -993,7 +1155,7 @@ async function printSingleRecord(id) {
 
 async function downloadBackup() {
   await appendAndApplyEvent("EXPORT_LOG", "", { type: "バックアップ作成", detail: "JSONバックアップを保存" }, "JSONバックアップ");
-  const snap = { auth: appData.auth, staffList: appData.staffList, currentStaff: appData.currentStaff, records: appData.records, auditLogs: appData.auditLogs, exportLogs: appData.exportLogs };
+  const snap = { auth: appData.auth, license: appData.license, staffList: appData.staffList, currentStaff: appData.currentStaff, records: appData.records, auditLogs: appData.auditLogs, exportLogs: appData.exportLogs };
   const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a"); a.href = url; a.download = `古物台帳バックアップ_${getTodayDateString()}.json`; a.click(); URL.revokeObjectURL(url);
@@ -1010,7 +1172,7 @@ function restoreBackup(event) {
       if (!parsed.records || !Array.isArray(parsed.records)) throw new Error("Invalid");
       if (!parsed.auth || !parsed.auth.loginId) parsed.auth = appData.auth;
       await appendAndApplyEvent("SNAPSHOT_IMPORT", "", parsed, `ファイル「${file.name}」から復元`);
-      renderStaffSelectors(); renderRecords(); renderAuditLogs(); updateAuthSettingsDisplay();
+      renderStaffSelectors(); renderRecords(); renderAuditLogs(); updateAuthSettingsDisplay(); renderLicenseUI();
       showToast("JSONファイルからデータを復元しました");
       switchTab("list");
     } catch (err) {

@@ -62,12 +62,12 @@ svg.lucide-svg {
 ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
 /* 表示・レイアウト */
-.hidden { display: none !important; }
 .block { display: block; }
 .inline-block { display: inline-block; }
 .flex { display: flex; }
 .inline-flex { display: inline-flex; }
 .grid { display: grid; }
+.hidden { display: none; }
 .flex-col { flex-direction: column; }
 .flex-col-reverse { flex-direction: column-reverse; }
 .flex-wrap { flex-wrap: wrap; }
@@ -395,6 +395,8 @@ svg.lucide-svg {
 .hover\:border-amber-400:hover { border-color: #fbbf24; }
 .hover\:shadow-md:hover { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1); }
 .hover\:underline:hover { text-decoration: underline; }
+.no-underline { text-decoration: none; }
+.hover\:bg-slate-800:hover { background-color: #1e293b; }
 .active\:bg-slate-50:active { background-color: #f8fafc; }
 
 .focus\:bg-white:focus { background-color: #ffffff; }

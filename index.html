@@ -201,6 +201,20 @@
         </button>
       </div>
     </div>
+
+    <!-- 体験版ステータスバー（体験版時のみ常時表示） -->
+    <div id="trial-banner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900">
+      <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-bold text-[11px] shrink-0">体験版</span>
+          <span id="trial-banner-text" class="font-bold">体験版：あと 7 件登録できます（サンプル含む上限10件）</span>
+        </div>
+        <button type="button" onclick="openUnlockModal(false)"
+          class="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 flex items-center gap-1">
+          <i data-lucide="key" class="w-3.5 h-3.5"></i> 製品版にアンロック
+        </button>
+      </div>
+    </div>
   </header>
 
   <!-- メインコンテンツ -->
@@ -545,6 +559,60 @@
 
     <!-- 4. 同期・バックアップ・設定ビュー -->
     <section id="view-settings" class="hidden max-w-4xl mx-auto space-y-6">
+      <!-- ライセンス・製品版アンロック -->
+      <div id="settings-license-card" class="bg-amber-50 rounded-xl border border-amber-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-bold text-base text-amber-900 flex items-center gap-2">
+            <i data-lucide="key" class="w-5 h-5 text-amber-600 shrink-0"></i> ライセンス状態・製品版アンロック
+          </h3>
+          <span id="license-status-badge" class="text-[11px] bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full font-bold">体験版</span>
+        </div>
+
+        <p id="license-status-desc" class="text-xs text-slate-600 leading-relaxed">
+          現在は体験版として動作しています（サンプルを含めて合計10件まで登録可能）。製品版アンロックコードを入力すると、サンプルデータのみ自動削除され、ご自身のデータは残したまま無制限でご利用いただけます。
+        </p>
+
+        <!-- 体験版時のみ表示：購入案内＆アンロックコード入力 -->
+        <div id="settings-unlock-box" class="space-y-3">
+          <div class="bg-white border border-amber-200 rounded-lg p-3.5 space-y-2.5">
+            <div class="text-xs font-bold text-slate-700">1. 製品版アンロックコードのご購入</div>
+            <p class="text-xs text-slate-500">以下の販売ページよりご購入いただくと、アンロックコードをお渡しします（PC版・スマホ版共通で同期反映されます）。</p>
+            <div class="flex flex-wrap gap-2">
+              <a href="https://note.com/kubolabo/n/n5b5af5719c41" target="_blank" rel="noopener noreferrer"
+                class="no-underline px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition">
+                note販売ページを開く
+              </a>
+              <a href="https://coconala.com/services/4543601" target="_blank" rel="noopener noreferrer"
+                class="no-underline px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition">
+                ココナラ販売ページを開く
+              </a>
+            </div>
+          </div>
+
+          <div class="bg-white border border-amber-200 rounded-lg p-3.5 space-y-2.5">
+            <div class="text-xs font-bold text-slate-700">2. アンロックコードを入力して制限解除</div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input type="text" id="settings-unlock-code" placeholder="例: KBT-XXXX-XXXX-XXXX"
+                class="flex-1 p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono uppercase focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+              <button type="button" onclick="submitUnlockCode('settings')"
+                class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-lg text-xs sm:text-sm font-bold shadow-xs transition whitespace-nowrap shrink-0">
+                アンロックを実行
+              </button>
+            </div>
+            <p id="settings-unlock-error" class="hidden text-xs font-bold text-red-600"></p>
+          </div>
+        </div>
+
+        <!-- 製品版アンロック済／既存ユーザー免除時の表示 -->
+        <div id="license-unlocked-info" class="hidden bg-white border border-emerald-200 rounded-lg p-3.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+            <span id="license-unlocked-detail" class="font-bold text-emerald-800">製品版（登録件数無制限）として有効化されています。</span>
+          </div>
+          <code id="license-unlocked-code" class="text-[11px] font-mono text-slate-500"></code>
+        </div>
+      </div>
+
       <!-- PC・スマホ かんたんクラウド同期 -->
       <div class="bg-blue-50 rounded-xl border border-blue-200 shadow-sm p-5 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -726,6 +794,56 @@
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closeDeleteModal()" class="px-4 py-2 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg">キャンセル</button>
         <button onclick="confirmDeleteRecord()" class="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg">削除を実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 体験版上限・製品版アンロックモーダル -->
+  <div id="unlock-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden modal-animate">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="key" class="w-5 h-5 text-amber-400 shrink-0"></i>
+          <h3 id="unlock-modal-title" class="font-bold text-sm sm:text-base truncate">製品版へのアンロック</h3>
+        </div>
+        <button type="button" onclick="closeUnlockModal()" class="text-slate-400 hover:text-white p-1 rounded-lg shrink-0">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <p id="unlock-modal-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          体験版ではサンプルを含めて10件まで登録できます。既存データの閲覧・編集・払出しは引き続きご利用いただけます。
+        </p>
+
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-2">
+          <div class="text-xs font-bold text-amber-900">製品版アンロックコードの購入はこちら</div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <a href="https://note.com/kubolabo/n/n5b5af5719c41" target="_blank" rel="noopener noreferrer"
+              class="no-underline flex-1 text-center px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition">
+              note販売ページ
+            </a>
+            <a href="https://coconala.com/services/4543601" target="_blank" rel="noopener noreferrer"
+              class="no-underline flex-1 text-center px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition">
+              ココナラ販売ページ
+            </a>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-xs font-bold text-slate-700">アンロックコードを入力</label>
+          <input type="text" id="modal-unlock-code" placeholder="例: KBT-XXXX-XXXX-XXXX"
+            class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono uppercase focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+          <p id="modal-unlock-error" class="hidden text-xs font-bold text-red-600"></p>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            ※アンロックを実行すると、初期サンプルデータのみ自動削除され、ご自身が入力したデータは残ったまま件数無制限になります（クラウド同期で他端末にも自動反映）。
+          </p>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closeUnlockModal()" class="px-4 py-2 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg">閉じる</button>
+          <button type="button" onclick="submitUnlockCode('modal')" class="px-5 py-2 text-xs sm:text-sm font-bold text-slate-950 bg-amber-500 hover:bg-amber-600 rounded-lg shadow-xs">アンロックを実行</button>
+        </div>
       </div>
     </div>
   </div>

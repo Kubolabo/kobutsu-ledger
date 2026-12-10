@@ -10,12 +10,108 @@
     "自転車類", "写真機類", "事務機器類", "機械工具類", "道具類", "皮革・ゴム製品類", "書籍", "金券類"
   ];
 
+  const TRIAL_MAX_RECORDS = 10;
+  const UNLOCK_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const UNLOCK_SALT_A = "KOBUTSU-LEDGER-PRO-2026#KUBOLABO!9f3a7c";
+  const UNLOCK_SALT_B = "SMART-KOBUTSU-UNLOCK-V1@7e4d2b8a";
+
+  const DEFAULT_SAMPLE_SIGNATURES = {
+    "KB-2026-0001": { createdAt: "2026-10-05 14:20", itemName: "オメガ スピードマスター プロフェッショナル" },
+    "KB-2026-0002": { createdAt: "2026-10-12 11:40", itemName: "Apple MacBook Pro 14インチ (M3 Pro)" },
+    "KB-2026-0003": { createdAt: "2026-10-20 15:10", itemName: "ルイ・ヴィトン モノグラム アルマPM" }
+  };
+
+  function fnv1a32(str, seed) {
+    let h = (seed >>> 0) || 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function computeUnlockChecksum(serial8) {
+    const h1 = fnv1a32(UNLOCK_SALT_A + ":" + serial8, 0x811c9dc5);
+    const h2 = fnv1a32(serial8 + ":" + UNLOCK_SALT_B, 0x9e3779b9);
+    const mixed = (h1 ^ ((h2 << 7) | (h2 >>> 25))) >>> 0;
+    let out = "";
+    for (let i = 0; i < 4; i++) {
+      const idx = (mixed >>> (i * 5)) & 31;
+      out += UNLOCK_ALPHABET.charAt(idx);
+    }
+    return out;
+  }
+
+  function normalizeUnlockCode(rawCode) {
+    const cleaned = String(rawCode || "")
+      .trim()
+      .toUpperCase()
+      .replace(/[\s\-ー－_]+/g, "");
+    if (!/^KBT[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/.test(cleaned)) {
+      return "";
+    }
+    const body = cleaned.slice(3);
+    return `KBT-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8, 12)}`;
+  }
+
+  function verifyUnlockCode(rawCode) {
+    const normalized = normalizeUnlockCode(rawCode);
+    if (!normalized) {
+      return { valid: false, normalized: "" };
+    }
+    const parts = normalized.split("-");
+    const serial8 = parts[1] + parts[2];
+    const givenChecksum = parts[3];
+    const expected = computeUnlockChecksum(serial8);
+    return { valid: givenChecksum === expected, normalized: normalized };
+  }
+
+  function isSampleRecord(rec) {
+    if (!rec) return false;
+    if (rec.isSample === true) return true;
+    const sig = DEFAULT_SAMPLE_SIGNATURES[rec.id];
+    if (sig && rec.createdAt === sig.createdAt && rec.itemName === sig.itemName) {
+      return true;
+    }
+    return false;
+  }
+
+  function getLicenseStatus(state) {
+    const st = state || {};
+    const lic = st.license || {};
+    const unlocked = Boolean(lic.unlocked);
+    const allRecords = Array.isArray(st.records) ? st.records : [];
+    const activeRecords = allRecords.filter(r => !r.isDeleted);
+    const grandfathered = !unlocked && (allRecords.length > TRIAL_MAX_RECORDS || activeRecords.length > TRIAL_MAX_RECORDS);
+    const isTrial = !unlocked && !grandfathered;
+    const usedCount = activeRecords.length;
+    const remainingCount = isTrial ? Math.max(0, TRIAL_MAX_RECORDS - usedCount) : Infinity;
+    const sampleCount = activeRecords.filter(r => isSampleRecord(r)).length;
+    return {
+      unlocked: unlocked,
+      grandfathered: grandfathered,
+      isTrial: isTrial,
+      maxRecords: TRIAL_MAX_RECORDS,
+      usedCount: usedCount,
+      remainingCount: remainingCount,
+      canAddNew: !isTrial || usedCount < TRIAL_MAX_RECORDS,
+      sampleCount: sampleCount,
+      unlockedAt: lic.unlockedAt || "",
+      unlockedCode: lic.code || ""
+    };
+  }
+
   function createEmptyState() {
     return {
       auth: {
         loginId: "Admin",
         password: "admin",
         updatedAt: null
+      },
+      license: {
+        unlocked: false,
+        code: "",
+        unlockedAt: ""
       },
       staffList: [
         { id: "st-1", name: "管理者（店主）", role: "管理者" },
@@ -60,6 +156,7 @@
         createdBy: "管理者（店主）",
         createdAt: "2026-10-05 14:20",
         isDeleted: false,
+        isSample: true,
         history: [
           { timestamp: "2026-10-05 14:20", staff: "管理者（店主）", action: "新規受入れ登録", reason: "店頭買取による初期登録" },
           { timestamp: "2026-10-18 16:05", staff: "鈴木 一郎", action: "修正・払出し追記", reason: "店頭にて売却成立のため払出し情報を記入" }
@@ -90,6 +187,7 @@
         createdBy: "鈴木 一郎",
         createdAt: "2026-10-12 11:40",
         isDeleted: false,
+        isSample: true,
         history: [
           { timestamp: "2026-10-12 11:40", staff: "鈴木 一郎", action: "新規受入れ登録", reason: "店頭買取による初期登録" }
         ]
@@ -119,6 +217,7 @@
         createdBy: "管理者（店主）",
         createdAt: "2026-10-20 15:10",
         isDeleted: false,
+        isSample: true,
         history: [
           { timestamp: "2026-10-20 15:10", staff: "管理者（店主）", action: "新規受入れ登録", reason: "委託契約による受入れ登録" }
         ]
@@ -233,6 +332,7 @@
     });
 
     const recordMap = new Map();
+    let shouldPurgeSamples = false;
 
     for (let i = 0; i < sorted.length; i++) {
       const ev = sorted[i];
@@ -242,10 +342,22 @@
 
       switch (ev.type) {
         case "SNAPSHOT_IMPORT": {
+          // 他端末の初回サンプル初期化が既存データを上書きしないよう保護
+          if (ev.reason === "initial_sample" && (recordMap.size > 0 || state.license.unlocked)) {
+            break;
+          }
           // 既存JSONバックアップやサンプル初期化の取り込み
           const snap = deepClone(p);
           if (snap.auth && snap.auth.loginId) {
             state.auth = snap.auth;
+          }
+          if (snap.license && snap.license.unlocked && verifyUnlockCode(snap.license.code).valid) {
+            const norm = verifyUnlockCode(snap.license.code).normalized;
+            state.license = {
+              unlocked: true,
+              code: norm,
+              unlockedAt: snap.license.unlockedAt || tsLocal
+            };
           }
           if (Array.isArray(snap.staffList) && snap.staffList.length > 0) {
             state.staffList = snap.staffList;
@@ -394,7 +506,43 @@
           }
           break;
         }
+
+        case "LICENSE_UNLOCK": {
+          const check = verifyUnlockCode(p.code);
+          if (check.valid) {
+            state.license = {
+              unlocked: true,
+              code: check.normalized,
+              unlockedAt: p.unlockedAt || tsLocal
+            };
+            if (p.removeSamples !== false) {
+              shouldPurgeSamples = true;
+              Array.from(recordMap.entries()).forEach(([id, rec]) => {
+                if (isSampleRecord(rec)) {
+                  recordMap.delete(id);
+                }
+              });
+            }
+            state.auditLogs.unshift({
+              timestamp: tsLocal,
+              staff: staff,
+              recordId: "SYSTEM-LICENSE",
+              action: "製品版アンロック",
+              detail: `アンロックコード (${check.normalized.slice(0, 8)}-****-****) により製品版へ移行しました`
+            });
+          }
+          break;
+        }
       }
+    }
+
+    // アンロック済み（サンプル削除指示あり）の場合は、同期順序にかかわらず残存サンプルを除去
+    if (state.license.unlocked && shouldPurgeSamples) {
+      Array.from(recordMap.entries()).forEach(([id, rec]) => {
+        if (isSampleRecord(rec)) {
+          recordMap.delete(id);
+        }
+      });
     }
 
     // レコードは受入日・作成日時の新しい順で並べる
@@ -428,6 +576,7 @@
 
   global.KobutsuSyncEngine = {
     KOBUTSU_CATEGORIES: KOBUTSU_CATEGORIES,
+    TRIAL_MAX_RECORDS: TRIAL_MAX_RECORDS,
     createEmptyState: createEmptyState,
     createDefaultSampleSnapshot: createDefaultSampleSnapshot,
     computeNextRecordId: computeNextRecordId,
@@ -435,6 +584,11 @@
     serializeJsonl: serializeJsonl,
     replayEvents: replayEvents,
     makeEvent: makeEvent,
-    formatNowLocal: formatNowLocal
+    formatNowLocal: formatNowLocal,
+    normalizeUnlockCode: normalizeUnlockCode,
+    computeUnlockChecksum: computeUnlockChecksum,
+    verifyUnlockCode: verifyUnlockCode,
+    isSampleRecord: isSampleRecord,
+    getLicenseStatus: getLicenseStatus
   };
 })(typeof window !== "undefined" ? window : globalThis);
