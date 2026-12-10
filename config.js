@@ -5,5 +5,5 @@
 // 1ボタンだけでPCと自動同期できるようになります。
 // =====================================================================
 window.KOBUTSU_PWA_CONFIG = {
-  GOOGLE_WEB_CLIENT_ID: ""
+  GOOGLE_WEB_CLIENT_ID: "116845941949-3m5op8cmq51883iosu3qirqt6e6n4vvr.apps.googleusercontent.com"
 };
